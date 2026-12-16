@@ -4,7 +4,16 @@
 // debt, not production debt, and the proof ledger says so.
 
 export function tierFor(spend) {
-  return spend >= 1000 ? "gold" : spend >= 500 ? "silver" : spend >= 100 ? "bronze" : "standard";
+  if (spend >= 1000) {
+    return "gold";
+  }
+  if (spend >= 500) {
+    return "silver";
+  }
+  if (spend >= 100) {
+    return "bronze";
+  }
+  return "standard";
 }
 
 export function labelFor(tier) {
