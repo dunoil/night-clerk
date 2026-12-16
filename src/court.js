@@ -43,6 +43,29 @@ export function decideVerdict({ testsPassed, changedFiles, claimedFile, gateStat
   };
 }
 
+// An issue is settled when it merged, awaits gate confirmation, or is
+// claimed by a run that has not reached a verdict yet (a crash mid fix).
+// A quarantined issue may be heard again on a later night, because the
+// quarantine reason is often infrastructure, not the fix itself.
+export function settledIssueKeys(records) {
+  const settled = new Set();
+  const claimed = new Set();
+  const verdicted = new Set();
+  for (const record of records) {
+    if (record.type === "claim") claimed.add(record.issueKey);
+    if (record.type === "verdict") {
+      verdicted.add(record.issueKey);
+      if (record.verdict === "MERGE" || record.verdict === "MERGE_CANDIDATE") {
+        settled.add(record.issueKey);
+      }
+    }
+  }
+  for (const key of claimed) {
+    if (!verdicted.has(key)) settled.add(key);
+  }
+  return settled;
+}
+
 export function summarizeLedger(records) {
   const summary = { claims: 0, merges: 0, candidates: 0, quarantines: 0, verdicts: [] };
   for (const record of records) {

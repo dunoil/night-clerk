@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { runBailiff, runClerk } from "./agents.js";
-import { decideVerdict, pickSafeIssue } from "./court.js";
+import { decideVerdict, pickSafeIssue, settledIssueKeys } from "./court.js";
 import { appendLedger, readLedger } from "./ledger.js";
 import { fetchGateStatus, fetchOpenIssues, fileFromComponent } from "./sonar.js";
 import { diffHash, runTirionFix } from "./tirion.js";
@@ -28,7 +28,7 @@ async function main() {
   const runId = `run-${new Date().toISOString().replaceAll(/[:.]/g, "-")}`;
 
   const records = await readLedger(ledgerPath);
-  const claimedKeys = new Set(records.filter((r) => r.type === "claim").map((r) => r.issueKey));
+  const claimedKeys = settledIssueKeys(records);
 
   let issues;
   if (issueFile) {
@@ -112,6 +112,7 @@ async function main() {
     gateBefore: gateBefore.status,
     gateAfter: gateAfter.status,
     tirionExitCode: tirion.exitCode,
+    tirionError: tirion.ok ? null : (tirion.stderr || tirion.error || "").trim().split("\n").slice(-2).join(" ").slice(0, 300),
     headBefore,
   };
   await runBailiff({

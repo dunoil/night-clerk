@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decideVerdict, isSafeIssue, pickSafeIssue, summarizeLedger } from "../src/court.js";
+import { decideVerdict, isSafeIssue, pickSafeIssue, settledIssueKeys, summarizeLedger } from "../src/court.js";
 
 test("only allowlisted rules are safe overnight", () => {
   assert.equal(isSafeIssue({ rule: "javascript:S3358" }), true);
@@ -37,6 +37,17 @@ test("verdict quarantines failed tests, stray files, and empty diffs", () => {
     decideVerdict({ testsPassed: true, changedFiles: [], claimedFile: "src/a.js", gateStatus: "OK" }).verdict,
     "QUARANTINE",
   );
+});
+
+test("settled keys cover merges and in flight claims, not quarantines", () => {
+  const settled = settledIssueKeys([
+    { type: "claim", issueKey: "merged" },
+    { type: "verdict", issueKey: "merged", verdict: "MERGE" },
+    { type: "claim", issueKey: "quarantined" },
+    { type: "verdict", issueKey: "quarantined", verdict: "QUARANTINE" },
+    { type: "claim", issueKey: "in-flight" },
+  ]);
+  assert.deepEqual([...settled].sort(), ["in-flight", "merged"]);
 });
 
 test("summary counts claims and verdicts", () => {
