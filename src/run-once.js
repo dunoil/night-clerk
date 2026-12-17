@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { runBailiff, runClerk } from "./agents.js";
-import { decideVerdict, pickSafeIssue, settledIssueKeys } from "./court.js";
+import { decideVerdict, pickSafeIssue, quarantineReason, settledIssueKeys, unsafeIssues } from "./court.js";
 import { appendLedger, readLedger } from "./ledger.js";
 import { fetchGateStatus, fetchOpenIssues, fileFromComponent } from "./sonar.js";
 import { diffHash, runTirionFix } from "./tirion.js";
@@ -48,8 +48,66 @@ async function main() {
     safeUnclaimed: issues.filter((i) => pickSafeIssue([i], claimedKeys)).length,
     gateBefore: gateBefore.status,
   });
+
+  const quarantinedVerdictsInLedger = new Set(
+    records
+      .filter((r) => r.type === "verdict" && r.verdict === "QUARANTINE")
+      .map((r) => r.issueKey),
+  );
+
+  const unsafe = unsafeIssues(issues);
+  const newUnsafe = unsafe.filter((i) => !quarantinedVerdictsInLedger.has(i.key));
+
+  for (const unsafeIssue of newUnsafe) {
+    const file = unsafeIssue.file ?? fileFromComponent(unsafeIssue.component, projectKey);
+    const reasons = [quarantineReason(unsafeIssue)];
+    const evidence = {
+      runId,
+      issueKey: unsafeIssue.key,
+      rule: unsafeIssue.rule,
+      file,
+      verdict: "QUARANTINE",
+      reasons,
+      testsPassed: null,
+      testExitCode: null,
+      changedFiles: [],
+      diffHash: diffHash(""),
+      gateBefore: gateBefore.status,
+      gateAfter: gateBefore.status,
+      tirionExitCode: null,
+      tirionError: null,
+      headBefore: null,
+    };
+    await runBailiff({
+      evidence,
+      recordVerdict: async () => {
+        const record = await appendLedger(ledgerPath, {
+          type: "verdict",
+          agent: "Night Bailiff",
+          ...evidence,
+        });
+        return { recorded: true, ledgerHash: record.hash };
+      },
+    });
+    quarantinedVerdictsInLedger.add(unsafeIssue.key);
+  }
+
   if (!issue) {
-    console.log(JSON.stringify({ runId, result: "no safe unclaimed issue", gateBefore: gateBefore.status }));
+    const allQuarantined = unsafeIssues(issues);
+    console.log(
+      JSON.stringify(
+        {
+          runId,
+          result: "no safe unclaimed issue",
+          gateBefore: gateBefore.status,
+          quarantined: allQuarantined.length,
+          quarantinedKeys: allQuarantined.map((i) => i.key),
+          quarantinedCount: allQuarantined.length,
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
 

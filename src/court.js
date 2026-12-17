@@ -20,6 +20,14 @@ export function isSafeIssue(issue) {
   return SAFE_RULES.has(issue.rule);
 }
 
+export function quarantineReason(issue) {
+  return `rule ${issue.rule} is outside the safe overnight allowlist and security or unknown categories wait for human review`;
+}
+
+export function unsafeIssues(issues) {
+  return issues.filter((issue) => !isSafeIssue(issue));
+}
+
 export function pickSafeIssue(issues, claimedKeys = new Set()) {
   return issues.find((issue) => isSafeIssue(issue) && !claimedKeys.has(issue.key)) ?? null;
 }

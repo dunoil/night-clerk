@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decideVerdict, isSafeIssue, pickSafeIssue, settledIssueKeys, summarizeLedger } from "../src/court.js";
+import { decideVerdict, isSafeIssue, pickSafeIssue, quarantineReason, settledIssueKeys, summarizeLedger, unsafeIssues } from "../src/court.js";
 
 test("only allowlisted rules are safe overnight", () => {
   assert.equal(isSafeIssue({ rule: "javascript:S3358" }), true);
@@ -60,4 +60,16 @@ test("summary counts claims and verdicts", () => {
     { claims: summary.claims, merges: summary.merges, quarantines: summary.quarantines },
     { claims: 1, merges: 1, quarantines: 1 },
   );
+});
+
+test("quarantineReason and unsafeIssues handle security and unsafe rules", () => {
+  const issues = [
+    { key: "1", rule: "javascript:S3358" },
+    { key: "2", rule: "javascript:S5443" },
+  ];
+  const unsafe = unsafeIssues(issues);
+  assert.equal(unsafe.length, 1);
+  assert.equal(unsafe[0].key, "2");
+  const reason = quarantineReason(unsafe[0]);
+  assert.match(reason, /javascript:S5443.*outside the safe overnight allowlist.*human review/);
 });
