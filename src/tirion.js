@@ -47,46 +47,51 @@ export function runTirionFix({ issue, file, cwd, tirionBin, timeoutMs = 600_000 
     "-C", cwd,
   ];
   const startedAt = new Date().toISOString();
-  return new Promise(async (resolve) => {
+
+  async function prepareAndRun() {
     let tirionHome = process.env.TIRION_HOME;
     let createdHome = false;
     if (!tirionHome) {
-      try {
-        tirionHome = await createDefaultTirionHome();
-        createdHome = true;
-      } catch (err) {
+      tirionHome = await createDefaultTirionHome();
+      createdHome = true;
+    }
+    return { tirionHome, createdHome };
+  }
+
+  return new Promise((resolve) => {
+    prepareAndRun()
+      .then(({ tirionHome, createdHome }) => {
+        const child = spawn(tirionBin, args, {
+          cwd,
+          env: { ...process.env, TIRION_HOME: tirionHome },
+        });
+        let stdout = "";
+        let stderr = "";
+        const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
+        child.stdout.on("data", (chunk) => { stdout += chunk; });
+        child.stderr.on("data", (chunk) => { stderr += chunk; });
+
+        async function cleanupAndResolve(result) {
+          if (createdHome) {
+            try {
+              await fs.promises.rm(tirionHome, { recursive: true, force: true });
+            } catch {}
+          }
+          resolve(result);
+        }
+
+        child.on("error", (error) => {
+          clearTimeout(timer);
+          cleanupAndResolve({ ok: false, exitCode: null, startedAt, finishedAt: new Date().toISOString(), error: error.message, stdout, stderr }).catch(() => {});
+        });
+        child.on("close", (exitCode) => {
+          clearTimeout(timer);
+          cleanupAndResolve({ ok: exitCode === 0, exitCode, startedAt, finishedAt: new Date().toISOString(), stdout, stderr }).catch(() => {});
+        });
+      })
+      .catch((err) => {
         resolve({ ok: false, exitCode: null, startedAt, finishedAt: new Date().toISOString(), error: err.message, stdout: "", stderr: "" });
-        return;
-      }
-    }
-
-    const child = spawn(tirionBin, args, {
-      cwd,
-      env: { ...process.env, TIRION_HOME: tirionHome },
-    });
-    let stdout = "";
-    let stderr = "";
-    const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
-    child.stdout.on("data", (chunk) => { stdout += chunk; });
-    child.stderr.on("data", (chunk) => { stderr += chunk; });
-
-    async function cleanupAndResolve(result) {
-      if (createdHome) {
-        try {
-          await fs.promises.rm(tirionHome, { recursive: true, force: true });
-        } catch {}
-      }
-      resolve(result);
-    }
-
-    child.on("error", (error) => {
-      clearTimeout(timer);
-      cleanupAndResolve({ ok: false, exitCode: null, startedAt, finishedAt: new Date().toISOString(), error: error.message, stdout, stderr });
-    });
-    child.on("close", (exitCode) => {
-      clearTimeout(timer);
-      cleanupAndResolve({ ok: exitCode === 0, exitCode, startedAt, finishedAt: new Date().toISOString(), stdout, stderr });
-    });
+      });
   });
 }
 
