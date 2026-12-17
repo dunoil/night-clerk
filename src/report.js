@@ -16,8 +16,9 @@ const lines = [
   "",
 ];
 for (const verdict of summary.verdicts) {
+  const testStatus = verdict.testsPassed === true ? "passed" : verdict.testsPassed === false ? "failed" : "not run";
   lines.push(
-    `- ${verdict.verdict} ${verdict.issueKey} (${verdict.rule}) in ${verdict.file}: ${verdict.reasons.join("; ")}. Tests ${verdict.testsPassed ? "passed" : "failed"}, gate ${verdict.gateBefore} to ${verdict.gateAfter}.`,
+    `- ${verdict.verdict} ${verdict.issueKey} (${verdict.rule}) in ${verdict.file}: ${verdict.reasons.join("; ")}. Tests ${testStatus}, gate ${verdict.gateBefore} to ${verdict.gateAfter}.`,
   );
 }
 if (summary.verdicts.length === 0) lines.push("- No verdicts yet. The court heard no cases.");
