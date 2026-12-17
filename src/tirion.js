@@ -1,5 +1,8 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 // Tirion is the only worker allowed to change code. Omega hands it one
 // claimed issue at a time, headless, with a hard model request cap so a
@@ -14,6 +17,12 @@ export function buildFixPrompt(issue, file) {
     `Do not touch tests, configuration, or any other file.`,
     `Run the test suite when you are done and report the result.`,
   ].join("\n");
+}
+
+export async function createDefaultTirionHome() {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "night-clerk-tirion-"));
+  await fs.promises.chmod(dir, 0o700);
+  return dir;
 }
 
 export function runTirionFix({ issue, file, cwd, tirionBin = "tirion", timeoutMs = 600_000 }) {
@@ -31,23 +40,45 @@ export function runTirionFix({ issue, file, cwd, tirionBin = "tirion", timeoutMs
     "-C", cwd,
   ];
   const startedAt = new Date().toISOString();
-  return new Promise((resolve) => {
+  return new Promise(async (resolve) => {
+    let tirionHome = process.env.TIRION_HOME;
+    let createdHome = false;
+    if (!tirionHome) {
+      try {
+        tirionHome = await createDefaultTirionHome();
+        createdHome = true;
+      } catch (err) {
+        resolve({ ok: false, exitCode: null, startedAt, finishedAt: new Date().toISOString(), error: err.message, stdout: "", stderr: "" });
+        return;
+      }
+    }
+
     const child = spawn(tirionBin, args, {
       cwd,
-      env: { ...process.env, TIRION_HOME: process.env.TIRION_HOME ?? "/tmp/night-clerk-tirion-home" },
+      env: { ...process.env, TIRION_HOME: tirionHome },
     });
     let stdout = "";
     let stderr = "";
     const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
+
+    async function cleanupAndResolve(result) {
+      if (createdHome) {
+        try {
+          await fs.promises.rm(tirionHome, { recursive: true, force: true });
+        } catch {}
+      }
+      resolve(result);
+    }
+
     child.on("error", (error) => {
       clearTimeout(timer);
-      resolve({ ok: false, exitCode: null, startedAt, finishedAt: new Date().toISOString(), error: error.message, stdout, stderr });
+      cleanupAndResolve({ ok: false, exitCode: null, startedAt, finishedAt: new Date().toISOString(), error: error.message, stdout, stderr });
     });
     child.on("close", (exitCode) => {
       clearTimeout(timer);
-      resolve({ ok: exitCode === 0, exitCode, startedAt, finishedAt: new Date().toISOString(), stdout, stderr });
+      cleanupAndResolve({ ok: exitCode === 0, exitCode, startedAt, finishedAt: new Date().toISOString(), stdout, stderr });
     });
   });
 }
