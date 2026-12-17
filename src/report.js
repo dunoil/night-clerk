@@ -16,9 +16,27 @@ const lines = [
   "",
 ];
 for (const verdict of summary.verdicts) {
-  const testStatus = verdict.testsPassed === true ? "passed" : verdict.testsPassed === false ? "failed" : "not run";
+  const reasonsVal = verdict.reasons ?? verdict.reason;
+  const reasonsText = Array.isArray(reasonsVal)
+    ? reasonsVal.join("; ")
+    : (typeof reasonsVal === "string" ? reasonsVal : "no reason");
+
+  const tp = verdict.testsPassed ?? verdict.tests;
+  let testStatus = "not run";
+  if (typeof tp === "boolean") {
+    testStatus = tp ? "passed" : "failed";
+  } else if (tp && typeof tp === "object") {
+    const pass = Number(tp.pass) || 0;
+    const fail = Number(tp.fail) || 0;
+    testStatus = (fail === 0 && pass > 0) ? "passed" : (fail > 0 ? "failed" : "not run");
+  } else if (tp === true) {
+    testStatus = "passed";
+  } else if (tp === false) {
+    testStatus = "failed";
+  }
+
   lines.push(
-    `- ${verdict.verdict} ${verdict.issueKey} (${verdict.rule}) in ${verdict.file}: ${verdict.reasons.join("; ")}. Tests ${testStatus}, gate ${verdict.gateBefore} to ${verdict.gateAfter}.`,
+    `- ${verdict.verdict} ${verdict.issueKey} (${verdict.rule}) in ${verdict.file}: ${reasonsText}. Tests ${testStatus}, gate ${verdict.gateBefore} to ${verdict.gateAfter}.`,
   );
 }
 if (summary.verdicts.length === 0) lines.push("- No verdicts yet. The court heard no cases.");
