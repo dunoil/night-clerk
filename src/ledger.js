@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, resolve, relative, isAbsolute } from "node:path";
 
 export const GENESIS_HASH = "0".repeat(64);
 
@@ -9,9 +9,19 @@ export function hashEntry(entry, previousHash) {
   return createHash("sha256").update(canonical).digest("hex");
 }
 
+export function resolveLedgerPath(ledgerPath) {
+  const resolved = resolve(process.cwd(), ledgerPath);
+  const cwd = process.cwd();
+  if (resolved !== cwd && !resolved.startsWith(cwd + "/")) {
+    throw new Error(`Access denied: path traversal outside working directory: ${ledgerPath}`);
+  }
+  return resolved;
+}
+
 export async function readLedger(path) {
   try {
-    const text = await readFile(path, "utf8");
+    const targetPath = resolveLedgerPath(path);
+    const text = await readFile(targetPath, "utf8");
     return text
       .split("\n")
       .filter((line) => line.trim().length > 0)
@@ -23,12 +33,13 @@ export async function readLedger(path) {
 }
 
 export async function appendLedger(path, entry) {
-  const existing = await readLedger(path);
+  const targetPath = resolveLedgerPath(path);
+  const existing = await readLedger(targetPath);
   const previousHash = existing.length > 0 ? existing[existing.length - 1].hash : GENESIS_HASH;
   const stamped = { ...entry, at: entry.at ?? new Date().toISOString(), previousHash };
   const record = { ...stamped, hash: hashEntry(stamped, previousHash) };
-  await mkdir(dirname(path), { recursive: true });
-  await appendFile(path, `${JSON.stringify(record)}\n`, "utf8");
+  await mkdir(dirname(targetPath), { recursive: true });
+  await appendFile(targetPath, `${JSON.stringify(record)}\n`, "utf8");
   return record;
 }
 
