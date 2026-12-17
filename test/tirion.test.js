@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
-import { buildFixPrompt, diffHash, createDefaultTirionHome } from "../src/tirion.js";
+import { buildFixPrompt, diffHash, createDefaultTirionHome, assertAbsoluteTirionBin } from "../src/tirion.js";
 import { fileFromComponent } from "../src/sonar.js";
+import path from "node:path";
 
 test("fix prompt fences Tirion to one issue and one file", () => {
   const prompt = buildFixPrompt(
@@ -37,3 +38,14 @@ test("createDefaultTirionHome creates unique directory with mode 0700", async ()
     fs.rmSync(dir2, { recursive: true, force: true });
   }
 });
+
+test("assertAbsoluteTirionBin rejects bare names and accepts absolute paths", () => {
+  assert.throws(() => assertAbsoluteTirionBin("tirion"), /absolute path/);
+  assert.throws(() => assertAbsoluteTirionBin("relative/path"), /absolute path/);
+  assert.throws(() => assertAbsoluteTirionBin(""), /absolute path/);
+  assert.throws(() => assertAbsoluteTirionBin(undefined), /absolute path/);
+
+  const abs = path.resolve("/usr/local/bin/tirion");
+  assert.doesNotThrow(() => assertAbsoluteTirionBin(abs));
+});
+

@@ -25,7 +25,14 @@ export async function createDefaultTirionHome() {
   return dir;
 }
 
-export function runTirionFix({ issue, file, cwd, tirionBin = "tirion", timeoutMs = 600_000 }) {
+export function assertAbsoluteTirionBin(tirionBin) {
+  if (!tirionBin || !path.isAbsolute(tirionBin)) {
+    throw new Error("tirionBin must be an absolute path");
+  }
+}
+
+export function runTirionFix({ issue, file, cwd, tirionBin, timeoutMs = 600_000 }) {
+  assertAbsoluteTirionBin(tirionBin);
   const prompt = buildFixPrompt(issue, file);
   const args = [
     "--prompt", prompt,
