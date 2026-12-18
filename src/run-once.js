@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { promisify } from "node:util";
 import { runBailiff, runClerk } from "./agents.js";
 import { decideVerdict, interruptedClaims, pickSafeIssue, quarantineReason, resumePlan, settledIssueKeys, unsafeIssues } from "./court.js";
@@ -219,10 +220,21 @@ async function main() {
 
   const headBefore = await git(["rev-parse", "HEAD"], cwd).catch(() => null);
   const tirion = await runTirionFix({ issue, file, cwd, tirionBin });
-  const diffText = await git(["diff"], cwd).catch(() => "");
-  const changedFiles = (await git(["diff", "--name-only"], cwd).catch(() => ""))
+  const relativeLedgerPath = path.relative(cwd, ledgerPath);
+  const excludeLedger = relativeLedgerPath && !relativeLedgerPath.startsWith("..");
+  const diffArgs = ["diff"];
+  if (excludeLedger) {
+    diffArgs.push("--", ".", `:(exclude)${relativeLedgerPath}`);
+  }
+  const diffText = await git(diffArgs, cwd).catch(() => "");
+  const nameOnlyArgs = ["diff", "--name-only"];
+  if (excludeLedger) {
+    nameOnlyArgs.push("--", ".", `:(exclude)${relativeLedgerPath}`);
+  }
+  const changedFiles = (await git(nameOnlyArgs, cwd).catch(() => ""))
     .split("\n")
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((f) => f !== relativeLedgerPath);
 
   let testsPassed = false;
   let testExitCode = null;
@@ -253,6 +265,7 @@ async function main() {
     testExitCode,
     changedFiles,
     diffHash: diffHash(diffText),
+    ledgerExcluded: true,
     gateBefore: gateBefore.status,
     gateAfter: gateAfter.status,
     tirionExitCode: tirion.exitCode,
