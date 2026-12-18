@@ -51,7 +51,7 @@ async function acquireFileLockAndExecute(targetPath, fn) {
       if (error.code === "EEXIST") {
         try {
           const content = await readFile(lockPath, "utf8");
-          const ts = parseInt(content, 10);
+          const ts = Number.parseInt(content, 10);
           if (!isNaN(ts) && Date.now() - ts > 30000 && !staleRetried) {
             staleRetried = true;
             await rm(lockPath, { force: true });
