@@ -2,8 +2,8 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { runBailiff, runClerk } from "./agents.js";
-import { decideVerdict, pickSafeIssue, quarantineReason, settledIssueKeys, unsafeIssues } from "./court.js";
-import { appendLedger, readLedger } from "./ledger.js";
+import { decideVerdict, interruptedClaims, pickSafeIssue, quarantineReason, resumePlan, settledIssueKeys, unsafeIssues } from "./court.js";
+import { appendClaimOnce, appendLedger, readLedger } from "./ledger.js";
 import { fetchGateStatus, fetchOpenIssues, fileFromComponent } from "./sonar.js";
 import { diffHash, runTirionFix } from "./tirion.js";
 
@@ -27,7 +27,63 @@ async function main() {
   const tirionBin = arg("--tirion-bin", process.env.TIRION_BIN ?? "tirion");
   const runId = `run-${new Date().toISOString().replaceAll(/[:.]/g, "-")}`;
 
-  const records = await readLedger(ledgerPath);
+  const initialRecords = await readLedger(ledgerPath);
+  let records = initialRecords;
+  const plan = resumePlan(records);
+  const interruptedList = interruptedClaims(records);
+  const interruptedMap = new Map(interruptedList.map((i) => [i.issueKey, i]));
+
+  let resumedCount = 0;
+  for (const planItem of plan) {
+    if (planItem.action === "rehear") {
+      await appendLedger(ledgerPath, {
+        type: "resume",
+        runId,
+        agent: "Night Clerk",
+        issueKey: planItem.issueKey,
+        attempts: planItem.attempts,
+        reason: "interrupted claim recovered at restart, issue may be heard again, finished work is not redone",
+      });
+      resumedCount++;
+    } else if (planItem.action === "quarantine") {
+      const inter = interruptedMap.get(planItem.issueKey);
+      const claim = inter?.claim;
+      const rule = claim?.rule ?? "unknown";
+      const file = claim?.file ?? "unknown";
+      const evidence = {
+        runId,
+        issueKey: planItem.issueKey,
+        rule,
+        file,
+        verdict: "QUARANTINE",
+        reasons: ["interrupted at the attempt cap, permanent quarantine for human review"],
+        testsPassed: null,
+        testExitCode: null,
+        changedFiles: [],
+        diffHash: diffHash(""),
+        gateBefore: "UNKNOWN",
+        gateAfter: "UNKNOWN",
+        tirionExitCode: null,
+        tirionError: null,
+        headBefore: null,
+      };
+      await runBailiff({
+        evidence,
+        recordVerdict: async () => {
+          const record = await appendLedger(ledgerPath, {
+            type: "verdict",
+            agent: "Night Bailiff",
+            ...evidence,
+          });
+          return { recorded: true, ledgerHash: record.hash };
+        },
+      });
+    }
+  }
+
+  if (plan.length > 0) {
+    records = await readLedger(ledgerPath);
+  }
   const claimedKeys = settledIssueKeys(records);
 
   let issues;
@@ -46,6 +102,8 @@ async function main() {
     runId,
     openIssues: issues.length,
     safeUnclaimed: issues.filter((i) => pickSafeIssue([i], claimedKeys)).length,
+    resumed: resumedCount,
+    resumedCount: resumedCount,
     gateBefore: gateBefore.status,
   });
 
@@ -103,6 +161,8 @@ async function main() {
           quarantined: allQuarantined.length,
           quarantinedKeys: allQuarantined.map((i) => i.key),
           quarantinedCount: allQuarantined.length,
+          resumed: resumedCount,
+          resumedCount: resumedCount,
         },
         null,
         2,
@@ -112,11 +172,12 @@ async function main() {
   }
 
   const file = issue.file ?? fileFromComponent(issue.component, projectKey);
+  let claimResult = null;
   await runClerk({
     issues: [issue],
     claimedKeys,
     claimIssue: async (issueKey) => {
-      const record = await appendLedger(ledgerPath, {
+      const claimEntry = {
         type: "claim",
         runId,
         agent: "Night Clerk",
@@ -126,10 +187,35 @@ async function main() {
         line: issue.line ?? null,
         message: issue.message,
         gateBefore: gateBefore.status,
-      });
-      return { claimed: true, ledgerHash: record.hash };
+      };
+      claimResult = await appendClaimOnce(
+        ledgerPath,
+        claimEntry,
+        (currentRecords, entry) => settledIssueKeys(currentRecords).has(entry.issueKey),
+      );
+      if (!claimResult.claimed) {
+        return { claimed: false, reason: "already claimed, idempotent claim refused a duplicate" };
+      }
+      return { claimed: true, ledgerHash: claimResult.record.hash };
     },
   });
+
+  if (claimResult && !claimResult.claimed) {
+    console.log(
+      JSON.stringify(
+        {
+          runId,
+          result: "already claimed, idempotent claim refused a duplicate",
+          issue: issue.key,
+          resumed: resumedCount,
+          resumedCount: resumedCount,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
 
   const headBefore = await git(["rev-parse", "HEAD"], cwd).catch(() => null);
   const tirion = await runTirionFix({ issue, file, cwd, tirionBin });
