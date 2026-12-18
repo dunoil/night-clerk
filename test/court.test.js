@@ -4,6 +4,7 @@ import { decideVerdict, isSafeIssue, pickSafeIssue, quarantineReason, settledIss
 
 test("only allowlisted rules are safe overnight", () => {
   assert.equal(isSafeIssue({ rule: "javascript:S3358" }), true);
+  assert.equal(isSafeIssue({ rule: "javascript:S7773" }), true);
   assert.equal(isSafeIssue({ rule: "javascript:S2068" }), false);
 });
 

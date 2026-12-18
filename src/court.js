@@ -11,6 +11,8 @@ export const SAFE_RULES = new Map([
   ["javascript:S1192", "duplicated string literals"],
   ["javascript:S1874", "deprecated APIs with a named replacement"],
   ["javascript:S7764", "prefer globalThis over window or global"],
+  // it is a mechanical rename with identical semantics, safe for the overnight court
+  ["javascript:S7773", "prefer Number.parseInt and Number.parseFloat over the globals"],
   ["typescript:S3358", "nested ternary operators are hard to read"],
   ["typescript:S1128", "unused imports"],
   ["typescript:S1481", "unused local variables"],
