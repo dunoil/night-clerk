@@ -15,6 +15,7 @@ export function buildFixPrompt(issue, file) {
     `File: ${file}${issue.line ? `, line ${issue.line}` : ""}`,
     `Edit only ${file}. Do not change behavior, exports, or thresholds.`,
     `Do not touch tests, configuration, or any other file.`,
+    `Do not touch runs/proof-ledger.jsonl, any ledger file, or git history. The proof ledger belongs to the court, not the fix.`,
     `Run the test suite when you are done and report the result.`,
   ].join("\n");
 }

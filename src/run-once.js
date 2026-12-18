@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { runBailiff, runClerk } from "./agents.js";
@@ -219,7 +219,26 @@ async function main() {
   }
 
   const headBefore = await git(["rev-parse", "HEAD"], cwd).catch(() => null);
+  let ledgerBytes = null;
+  try {
+    ledgerBytes = await readFile(ledgerPath);
+  } catch {}
   const tirion = await runTirionFix({ issue, file, cwd, tirionBin });
+  let ledgerRestored = false;
+  let currentLedgerBytes = null;
+  try {
+    currentLedgerBytes = await readFile(ledgerPath);
+  } catch {}
+  const prevBuf = ledgerBytes ?? Buffer.alloc(0);
+  const currBuf = currentLedgerBytes ?? Buffer.alloc(0);
+  if (Buffer.compare(prevBuf, currBuf) !== 0) {
+    if (ledgerBytes === null) {
+      await rm(ledgerPath, { force: true }).catch(() => {});
+    } else {
+      await writeFile(ledgerPath, ledgerBytes);
+    }
+    ledgerRestored = true;
+  }
   const relativeLedgerPath = path.relative(cwd, ledgerPath);
   const excludeLedger = relativeLedgerPath && !relativeLedgerPath.startsWith("..");
   const diffArgs = ["diff"];
@@ -266,6 +285,7 @@ async function main() {
     changedFiles,
     diffHash: diffHash(diffText),
     ledgerExcluded: true,
+    ledgerRestored,
     gateBefore: gateBefore.status,
     gateAfter: gateAfter.status,
     tirionExitCode: tirion.exitCode,
