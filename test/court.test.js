@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decideVerdict, isSafeIssue, pickSafeIssue, quarantineReason, settledIssueKeys, summarizeLedger, unsafeIssues } from "../src/court.js";
+import { decideVerdict, isSafeIssue, pickSafeIssue, quarantineReason, settledIssueKeys, summarizeLedger, unsafeIssues, MAX_ATTEMPTS, attemptCounts, quarantineCounts, interruptedClaims, resumePlan } from "../src/court.js";
 
 test("only allowlisted rules are safe overnight", () => {
   assert.equal(isSafeIssue({ rule: "javascript:S3358" }), true);
@@ -72,4 +72,61 @@ test("quarantineReason and unsafeIssues handle security and unsafe rules", () =>
   assert.equal(unsafe[0].key, "2");
   const reason = quarantineReason(unsafe[0]);
   assert.match(reason, /javascript:S5443.*outside the safe overnight allowlist.*human review/);
+});
+
+test("checkpoint resume, attempt cap, and quarantine behavior", () => {
+  // 1. Attempt counts & quarantine counts
+  const records = [
+    { type: "claim", issueKey: "issue-1" },
+    { type: "verdict", issueKey: "issue-1", verdict: "QUARANTINE" },
+    { type: "claim", issueKey: "issue-1" },
+    { type: "verdict", issueKey: "issue-1", verdict: "QUARANTINE" },
+    { type: "claim", issueKey: "issue-2" },
+  ];
+  assert.equal(attemptCounts(records).get("issue-1"), 2);
+  assert.equal(attemptCounts(records).get("issue-2"), 1);
+  assert.equal(quarantineCounts(records).get("issue-1"), 2);
+
+  // 2. Interrupted claim detection & resume record clears interruption
+  const interrupted = interruptedClaims([
+    { type: "claim", issueKey: "issue-3" },
+  ]);
+  assert.equal(interrupted.length, 1);
+  assert.equal(interrupted[0].issueKey, "issue-3");
+  assert.equal(interrupted[0].attempts, 1);
+
+  const cleared = interruptedClaims([
+    { type: "claim", issueKey: "issue-3" },
+    { type: "resume", issueKey: "issue-3" },
+  ]);
+  assert.equal(cleared.length, 0);
+
+  // 3. resumePlan rehear below cap and quarantine at cap
+  const planBelow = resumePlan([
+    { type: "claim", issueKey: "issue-4" },
+  ]);
+  assert.deepEqual(planBelow, [{ issueKey: "issue-4", action: "rehear", attempts: 1 }]);
+
+  const planAtCap = resumePlan([
+    { type: "claim", issueKey: "issue-5" },
+    { type: "verdict", issueKey: "issue-5", verdict: "QUARANTINE" },
+    { type: "claim", issueKey: "issue-5" },
+  ]);
+  assert.deepEqual(planAtCap, [{ issueKey: "issue-5", action: "quarantine", attempts: 2 }]);
+  assert.equal(MAX_ATTEMPTS, 2);
+
+  // 4. Settled at cap after quarantine vs not settled after one quarantine
+  const settledOneQ = settledIssueKeys([
+    { type: "claim", issueKey: "issue-6" },
+    { type: "verdict", issueKey: "issue-6", verdict: "QUARANTINE" },
+  ]);
+  assert.equal(settledOneQ.has("issue-6"), false);
+
+  const settledCapQ = settledIssueKeys([
+    { type: "claim", issueKey: "issue-7" },
+    { type: "verdict", issueKey: "issue-7", verdict: "QUARANTINE" },
+    { type: "claim", issueKey: "issue-7" },
+    { type: "verdict", issueKey: "issue-7", verdict: "QUARANTINE" },
+  ]);
+  assert.equal(settledCapQ.has("issue-7"), true);
 });

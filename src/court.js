@@ -16,6 +16,71 @@ export const SAFE_RULES = new Map([
   ["typescript:S1481", "unused local variables"],
 ]);
 
+export const MAX_ATTEMPTS = 2;
+
+export function attemptCounts(records) {
+  const counts = new Map();
+  for (const record of records) {
+    if (record.type === "claim" && record.issueKey) {
+      counts.set(record.issueKey, (counts.get(record.issueKey) || 0) + 1);
+    }
+  }
+  return counts;
+}
+
+export function quarantineCounts(records) {
+  const counts = new Map();
+  for (const record of records) {
+    if (record.type === "verdict" && record.verdict === "QUARANTINE" && record.issueKey) {
+      counts.set(record.issueKey, (counts.get(record.issueKey) || 0) + 1);
+    }
+  }
+  return counts;
+}
+
+export function interruptedClaims(records) {
+  // Trace claims and verdicts / resumes per issueKey.
+  // A claim is interrupted if its latest claim has no verdict or resume after it.
+  const map = new Map(); // issueKey -> { latestClaimRecord, hasClosing }
+  for (const record of records) {
+    if (!record.issueKey) continue;
+    if (record.type === "claim") {
+      map.set(record.issueKey, { claim: record, closed: false });
+    } else if (record.type === "verdict" || record.type === "resume") {
+      const entry = map.get(record.issueKey);
+      if (entry) {
+        entry.closed = true;
+      }
+    }
+  }
+  const attempts = attemptCounts(records);
+  const result = [];
+  for (const [issueKey, entry] of map.entries()) {
+    if (!entry.closed) {
+      result.push({
+        issueKey,
+        attempts: attempts.get(issueKey) || 1,
+        claim: entry.claim,
+      });
+    }
+  }
+  return result;
+}
+
+export function resumePlan(records) {
+  const interrupted = interruptedClaims(records);
+  const plan = [];
+  for (const item of interrupted) {
+    const action = item.attempts < MAX_ATTEMPTS ? "rehear" : "quarantine";
+    plan.push({
+      issueKey: item.issueKey,
+      action,
+      attempts: item.attempts,
+    });
+  }
+  return plan;
+}
+
 export function isSafeIssue(issue) {
   return SAFE_RULES.has(issue.rule);
 }
@@ -57,20 +122,45 @@ export function decideVerdict({ testsPassed, changedFiles, claimedFile, gateStat
 // quarantine reason is often infrastructure, not the fix itself.
 export function settledIssueKeys(records) {
   const settled = new Set();
-  const claimed = new Set();
-  const verdicted = new Set();
+  const attempts = attemptCounts(records);
+  const quarantines = quarantineCounts(records);
+  const interrupted = new Set(interruptedClaims(records).map((i) => i.issueKey));
+
+  // Also track active/latest states per issue
+  const issueState = new Map(); // issueKey -> { lastVerdict, hasInFlight }
   for (const record of records) {
-    if (record.type === "claim") claimed.add(record.issueKey);
-    if (record.type === "verdict") {
-      verdicted.add(record.issueKey);
-      if (record.verdict === "MERGE" || record.verdict === "MERGE_CANDIDATE") {
-        settled.add(record.issueKey);
-      }
+    if (!record.issueKey) continue;
+    if (record.type === "claim") {
+      issueState.set(record.issueKey, { lastVerdict: null, inFlight: true });
+    } else if (record.type === "verdict") {
+      const state = issueState.get(record.issueKey) || { lastVerdict: null, inFlight: false };
+      state.lastVerdict = record.verdict;
+      state.inFlight = false;
+      issueState.set(record.issueKey, state);
+    } else if (record.type === "resume") {
+      const state = issueState.get(record.issueKey) || { lastVerdict: null, inFlight: false };
+      state.inFlight = false;
+      issueState.set(record.issueKey, state);
     }
   }
-  for (const key of claimed) {
-    if (!verdicted.has(key)) settled.add(key);
+
+  for (const [key, state] of issueState.entries()) {
+    if (state.lastVerdict === "MERGE" || state.lastVerdict === "MERGE_CANDIDATE") {
+      settled.add(key);
+    }
+    if (state.inFlight) {
+      settled.add(key);
+    }
+    const att = attempts.get(key) || 0;
+    const qCount = quarantines.get(key) || 0;
+    if (att >= MAX_ATTEMPTS && state.lastVerdict === "QUARANTINE") {
+      settled.add(key);
+    }
+    if (att >= MAX_ATTEMPTS && interrupted.has(key)) {
+      settled.add(key);
+    }
   }
+
   return settled;
 }
 
