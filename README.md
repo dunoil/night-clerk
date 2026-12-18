@@ -2,18 +2,22 @@
 
 Every overnight fix stands trial before it merges, and the proof ledger shows the verdict in the morning.
 
-Night Clerk is a small team of AI agents that works the SonarQube issue backlog while nobody watches. It only hears safe, mechanical rule categories overnight. Everything else waits for a human, named in the morning report with a reason.
+Night Clerk is a small team of AI agents that works the SonarQube issue backlog while nobody watches. It only hears safe, mechanical rule categories overnight, including rules such as S7773 (prefer Number.parseInt) and S3358 (nested ternary), while security and unknown rules always wait for a human, named in the morning report with a reason.
 
 Built for Night Shift by WeMakeDevs, Sonar, and Future AGI, 17 to 23 December 2026.
 
 ## How the court works
 
-1. The **Night Clerk**, an Omega agent, reads open SonarQube issues, picks the first safe and unclaimed one, and claims it in the proof ledger. Claims are idempotent: a claimed issue is never claimed twice, so a restart cannot redo finished work.
+1. The **Night Clerk**, an Omega agent, reads open SonarQube issues, picks the first safe and unclaimed one, and claims it in the proof ledger. Claims are recorded atomically under a ledger lock (`appendClaimOnce`), so a restart or second runner cannot double claim.
 2. **Tirion**, Sonar's coding agent, is the only worker allowed to change code. Omega hands it one claimed issue at a time, headless, fenced to one file, with a hard model request cap.
 3. The test suite runs. The SonarQube quality gate is read before and after.
 4. The **Night Bailiff**, a second Omega agent, records the verdict. The verdict itself is deterministic code, not a model opinion: tests must pass, the diff must stay inside the claimed file, and the gate must not be failing. An unknown gate can only produce a merge candidate, never a merge.
 5. Failed or risky fixes are quarantined with reasons. They never reach main.
 6. Every step is appended to a hash chained proof ledger in `runs/proof-ledger.jsonl`. Anyone can verify the chain and see exactly what the agents did, claimed, merged, and refused.
+
+## Crash safety
+
+The system includes several crash safety mechanisms. The hash chained ledger uses sequence numbers and serialized appends with a lock file. Torn final lines are recovered after a crash mid append. Interrupted claims are recovered at restart with a resume record and reheard below an attempt cap of 2. At the cap, they receive a permanent quarantine verdict for human review. Quarantined fixes are retried at most 2 attempts. The runner snapshots the ledger before the Tirion fix and restores it if the code writer touched court bookkeeping.
 
 The two Omega officers are deterministic by design. The facts come from SonarQube, tests, and the gate. The model proposes the fix through Tirion, and no model can invent a verdict. When the operator sets `GEMINI_API_KEY`, the officers run on Gemini Flash-Lite with the same tools and the same verdict function behind them.
 
