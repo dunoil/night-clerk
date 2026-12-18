@@ -52,7 +52,7 @@ async function acquireFileLockAndExecute(targetPath, fn) {
         try {
           const content = await readFile(lockPath, "utf8");
           const ts = Number.parseInt(content, 10);
-          if (!isNaN(ts) && Date.now() - ts > 30000 && !staleRetried) {
+          if (!Number.isNaN(ts) && Date.now() - ts > 30000 && !staleRetried) {
             staleRetried = true;
             await rm(lockPath, { force: true });
             continue;
