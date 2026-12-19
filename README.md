@@ -25,6 +25,18 @@ The two Omega officers are deterministic by design. The facts come from SonarQub
 
 `fixtures/legacy/` is a small sample legacy module that ships with the repo on purpose, with tests, so the court has real SonarQube issues to hear on its first night and judges can rerun the loop on a fresh clone. It is a fixture, not production debt, and the ledger says so wherever it appears.
 
+## Pull the plug test
+
+Judges and operators can verify crash recovery, atomic claims, resume logic, attempt caps, quarantine, and hash chained ledgers using the automated test script. It clones the repository into a temporary directory, runs four scenarios (kill mid fix, restart resume, idempotent no op, and attempt cap quarantine), and verifies the ledger chain.
+
+```sh
+git clone <repository url>
+cd night-clerk
+npm run pull-the-plug
+```
+
+All scenarios passing means crash safety and ledger verification succeeded. The script uses fake fix binaries standing in for Tirion so judges without Tirion or model keys can verify Omega claims, ledger continuity, resume behavior, and verdicts. The real overnight run uses real Tirion headless with a model key.
+
 ## Run it
 
 Requires Node.js 22.18 or later, git, and Tirion configured with a model provider.
