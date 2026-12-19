@@ -297,8 +297,6 @@ async function main() {
     }
     ledgerRestored = true;
   }
-  const relativeLedgerPath = path.relative(cwd, ledgerPath);
-  const excludeLedger = relativeLedgerPath && !relativeLedgerPath.startsWith("..");
   const diffArgs = ["diff"];
   if (excludeLedger) {
     diffArgs.push("--", ".", `:(exclude)${relativeLedgerPath}`);

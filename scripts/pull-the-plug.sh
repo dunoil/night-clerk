@@ -109,7 +109,7 @@ helper_counts() {
 
 MARKER_COUNT_FN() {
   if [[ -f "${MARKER_FILE}" ]]; then
-    grep -c "invoked" "${MARKER_FILE}" || echo 0
+    grep -c "invoked" "${MARKER_FILE}" || true
   else
     echo 0
   fi
@@ -119,7 +119,7 @@ MARKER_COUNT_FN() {
 echo ""
 echo "[PULL-PLUG] === SCENARIO 1: Kill mid fix ==="
 echo "[PULL-PLUG] $(date +%T) Starting runner in background with slow fake Tirion..."
-(cd "${CLONE_DIR}" && exec node src/run-once.js --cwd "${CLONE_DIR}" --ledger "${LEDGER_PATH}" --issue-file "${ISSUES_FILE}" --tirion-bin "${SLOW_TIRION}") &
+(cd "${CLONE_DIR}" && exec node src/run-once.js --cwd "${CLONE_DIR}" --ledger "${LEDGER_PATH}" --issue-file "${ISSUES_FILE}" --tirion-bin "${SLOW_TIRION}") > "${TEMP_DIR}/runner.log" 2>&1 &
 RUNNER_PID=$!
 
 echo "[PULL-PLUG] $(date +%T) Polling ledger for claim record (up to 120s)..."
@@ -132,6 +132,9 @@ for i in {1..120}; do
       CLAIMED=1
       break
     fi
+  fi
+  if ! kill -0 "${RUNNER_PID}" 2>/dev/null; then
+    break
   fi
   sleep 1
 done
@@ -152,7 +155,16 @@ if [[ "${CLAIMED}" -eq 1 ]]; then
     FAIL_COUNT=$((FAIL_COUNT + 1))
   fi
 else
-  echo "FAIL plug pulled mid fix: timeout waiting for claim record"
+  if ! kill -0 "${RUNNER_PID}" 2>/dev/null; then
+    echo "FAIL plug pulled mid fix: runner exited before claiming"
+    if [[ -f "${TEMP_DIR}/runner.log" ]]; then
+      echo "--- Runner output ---"
+      cat "${TEMP_DIR}/runner.log"
+      echo "---------------------"
+    fi
+  else
+    echo "FAIL plug pulled mid fix: timeout waiting for claim record"
+  fi
   kill -9 "${RUNNER_PID}" 2>/dev/null || true
   wait "${RUNNER_PID}" 2>/dev/null || true
   FAIL_COUNT=$((FAIL_COUNT + 1))
