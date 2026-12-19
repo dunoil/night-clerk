@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decideVerdict, isSafeIssue, pickSafeIssue, quarantineReason, settledIssueKeys, summarizeLedger, unsafeIssues, MAX_ATTEMPTS, attemptCounts, quarantineCounts, interruptedClaims, resumePlan } from "../src/court.js";
+import { decideVerdict, isSafeIssue, pickSafeIssue, quarantineReason, settledIssueKeys, summarizeLedger, unsafeIssues, MAX_ATTEMPTS, attemptCounts, quarantineCounts, interruptedClaims, resumePlan, parseChangedFiles } from "../src/court.js";
 
 test("only allowlisted rules are safe overnight", () => {
   assert.equal(isSafeIssue({ rule: "javascript:S3358" }), true);
@@ -130,4 +130,61 @@ test("checkpoint resume, attempt cap, and quarantine behavior", () => {
     { type: "verdict", issueKey: "issue-7", verdict: "QUARANTINE" },
   ]);
   assert.equal(settledCapQ.has("issue-7"), true);
+});
+
+test("decideVerdict gate combinations", () => {
+  const base = { testsPassed: true, changedFiles: ["src/a.js"], claimedFile: "src/a.js" };
+  assert.equal(decideVerdict({ ...base, gateBefore: "OK", gateAfter: "OK" }).verdict, "MERGE");
+  assert.equal(decideVerdict({ ...base, gateBefore: "OK", gateAfter: "UNKNOWN" }).verdict, "MERGE_CANDIDATE");
+  assert.equal(decideVerdict({ ...base, gateBefore: "ERROR", gateAfter: "OK" }).verdict, "QUARANTINE");
+  assert.equal(decideVerdict({ ...base, gateBefore: "OK", gateAfter: "ERROR" }).verdict, "QUARANTINE");
+  assert.equal(decideVerdict({ ...base, gateBefore: "OK", gateAfter: "UNKNOWN" }).verdict, "MERGE_CANDIDATE");
+  assert.equal(decideVerdict({ ...base, gateBefore: "OK", gateAfter: "NONE" }).verdict, "MERGE_CANDIDATE");
+  assert.equal(decideVerdict({ ...base, gateBefore: "OK", gateAfter: "PENDING_ANALYSIS" }).verdict, "MERGE_CANDIDATE");
+  assert.equal(decideVerdict({ ...base, gateStatus: "OK" }).verdict, "MERGE");
+  assert.equal(decideVerdict({ ...base, gateStatus: "ERROR" }).verdict, "QUARANTINE");
+  assert.equal(decideVerdict({ ...base, gateStatus: "UNKNOWN" }).verdict, "MERGE_CANDIDATE");
+});
+
+test("parseChangedFiles parses porcelain output correctly", () => {
+  const porcelain = [
+    "",
+    " M src/modified.js",
+    "?? src/untracked.js",
+    " D src/deleted.js",
+    "R  old.js -> new.js",
+    "R  \"old quoted.js\" -> \"new quoted.js\"",
+    " M \"src/spaced file.js\"",
+    "   runs/proof-ledger.jsonl",
+  ].join("\n");
+
+  const files = parseChangedFiles(porcelain, "runs/proof-ledger.jsonl");
+  assert.deepEqual(files.sort(), [
+    "new quoted.js",
+    "new.js",
+    "src/deleted.js",
+    "src/modified.js",
+    "src/spaced file.js",
+    "src/untracked.js",
+  ]);
+});
+
+test("parseChangedFiles accepts trimmed lines, renames, and quoted paths", () => {
+  const porcelain = [
+    "M src/a.js",
+    "?? src/b.js",
+    "R old.js -> new.js",
+    "M \"src/quoted file.js\"",
+  ].join("\n");
+
+  const files = parseChangedFiles("M src/a.js\n?? src/b.js", null);
+  assert.deepEqual(files.sort(), ["src/a.js", "src/b.js"]);
+
+  const allFiles = parseChangedFiles(porcelain, null);
+  assert.deepEqual(allFiles.sort(), [
+    "new.js",
+    "src/a.js",
+    "src/b.js",
+    "src/quoted file.js",
+  ]);
 });

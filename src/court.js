@@ -99,22 +99,62 @@ export function pickSafeIssue(issues, claimedKeys = new Set()) {
   return issues.find((issue) => isSafeIssue(issue) && !claimedKeys.has(issue.key)) ?? null;
 }
 
+export function parseChangedFiles(porcelainText, excludePath) {
+  if (!porcelainText) return [];
+  const lines = porcelainText.split("\n");
+  const paths = new Set();
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    let match = line.match(/^[ A-Z?!]{2}\s+(.*)$/) || line.match(/^[A-Z?!]\s+(.*)$/);
+    if (!match) continue;
+    let rest = match[1].trim();
+    if (rest.includes(" -> ")) {
+      const parts = rest.split(" -> ");
+      rest = parts[parts.length - 1].trim();
+    }
+    if (rest.startsWith('"') && rest.endsWith('"') && rest.length >= 2) {
+      rest = rest.slice(1, -1);
+    }
+    if (excludePath && rest === excludePath) {
+      continue;
+    }
+    if (rest) {
+      paths.add(rest);
+    }
+  }
+  return [...paths];
+}
+
 // Deterministic verdict. The model proposes the fix, this function decides.
 // A fix merges only when tests pass, the diff stays inside the claimed file,
 // and the SonarQube quality gate is not failing. An unknown gate can only
 // produce a merge candidate, never a merge.
-export function decideVerdict({ testsPassed, changedFiles, claimedFile, gateStatus }) {
+export function decideVerdict({ testsPassed, changedFiles, claimedFile, gateBefore, gateAfter, gateStatus }) {
+  const resolvedGateAfter = gateAfter ?? gateStatus ?? "UNKNOWN";
+  const resolvedGateBefore = gateBefore ?? resolvedGateAfter;
+
   const reasons = [];
   if (!testsPassed) reasons.push("tests failed");
   const outside = changedFiles.filter((file) => file !== claimedFile);
   if (outside.length > 0) reasons.push(`diff touched files outside the claim: ${outside.join(", ")}`);
   if (changedFiles.length === 0) reasons.push("Tirion produced no change");
-  if (gateStatus === "ERROR") reasons.push("SonarQube quality gate is failing");
+
+  if (resolvedGateBefore === "ERROR") {
+    reasons.push("SonarQube quality gate was already failing before the fix");
+  }
+  if (resolvedGateAfter === "ERROR") {
+    reasons.push("SonarQube quality gate is failing after the fix");
+  }
+
   if (reasons.length > 0) return { verdict: "QUARANTINE", reasons };
-  if (gateStatus === "OK") return { verdict: "MERGE", reasons: ["tests pass, diff is scoped, gate passes"] };
+
+  if (resolvedGateBefore === "OK" && resolvedGateAfter === "OK") {
+    return { verdict: "MERGE", reasons: ["tests pass, diff is scoped, gate passes"] };
+  }
+
   return {
     verdict: "MERGE_CANDIDATE",
-    reasons: ["tests pass and diff is scoped, but the gate status is unknown, so a human or a later gate check must confirm before merge"],
+    reasons: [`tests pass and diff is scoped, but gateBefore is ${resolvedGateBefore} and gateAfter is ${resolvedGateAfter}, so a later gate check must confirm before merge`],
   };
 }
 

@@ -3,7 +3,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { runBailiff, runClerk } from "./agents.js";
-import { decideVerdict, interruptedClaims, pickSafeIssue, quarantineReason, resumePlan, settledIssueKeys, unsafeIssues } from "./court.js";
+import { decideVerdict, interruptedClaims, parseChangedFiles, pickSafeIssue, quarantineReason, resumePlan, settledIssueKeys, unsafeIssues } from "./court.js";
 import { appendClaimOnce, appendLedger, readLedger } from "./ledger.js";
 import { fetchGateStatus, fetchOpenIssues, fileFromComponent } from "./sonar.js";
 import { diffHash, runTirionFix } from "./tirion.js";
@@ -173,6 +173,64 @@ async function main() {
   }
 
   const file = issue.file ?? fileFromComponent(issue.component, projectKey);
+  const relativeLedgerPath = path.relative(cwd, ledgerPath);
+  const excludeLedger = relativeLedgerPath && !relativeLedgerPath.startsWith("..");
+  const porcelain = await exec("git", ["status", "--porcelain", "-uall"], { cwd })
+    .then((res) => res.stdout)
+    .catch(() => "");
+  const dirtyFiles = parseChangedFiles(porcelain, excludeLedger ? relativeLedgerPath : null);
+
+  if (gateBefore.status === "ERROR" || dirtyFiles.length > 0) {
+    const reasonParts = [];
+    if (gateBefore.status === "ERROR") {
+      reasonParts.push("SonarQube quality gate was already failing");
+    }
+    if (dirtyFiles.length > 0) {
+      reasonParts.push(`working tree was dirty with files: ${dirtyFiles.join(", ")}`);
+    }
+    const reason = `The court refused to start because ${reasonParts.join(" and ")}`;
+
+    const currentRecords = await readLedger(ledgerPath);
+    let lastRecordForIssue = null;
+    for (let i = currentRecords.length - 1; i >= 0; i--) {
+      if (currentRecords[i].issueKey === issue.key) {
+        lastRecordForIssue = currentRecords[i];
+        break;
+      }
+    }
+    const isDuplicateBlock = lastRecordForIssue && lastRecordForIssue.type === "gate_block" && lastRecordForIssue.reason === reason;
+
+    if (!isDuplicateBlock) {
+      await appendLedger(ledgerPath, {
+        type: "gate_block",
+        runId,
+        agent: "Night Bailiff",
+        issueKey: issue.key,
+        rule: issue.rule,
+        file,
+        gateBefore: gateBefore.status,
+        dirtyFiles,
+        reason,
+      });
+    }
+
+    console.log(
+      JSON.stringify(
+        {
+          runId,
+          result: "blocked before claim",
+          issue: issue.key,
+          gateBefore: gateBefore.status,
+          dirtyFiles,
+          reason,
+        },
+        null,
+        2
+      )
+    );
+    return;
+  }
+
   let claimResult = null;
   await runClerk({
     issues: [issue],
@@ -246,14 +304,11 @@ async function main() {
     diffArgs.push("--", ".", `:(exclude)${relativeLedgerPath}`);
   }
   const diffText = await git(diffArgs, cwd).catch(() => "");
-  const nameOnlyArgs = ["diff", "--name-only"];
-  if (excludeLedger) {
-    nameOnlyArgs.push("--", ".", `:(exclude)${relativeLedgerPath}`);
-  }
-  const changedFiles = (await git(nameOnlyArgs, cwd).catch(() => ""))
-    .split("\n")
-    .filter(Boolean)
-    .filter((f) => f !== relativeLedgerPath);
+  const postPorcelain = await exec("git", ["status", "--porcelain", "-uall"], { cwd })
+    .then((res) => res.stdout)
+    .catch(() => "");
+  const changedFiles = parseChangedFiles(postPorcelain, excludeLedger ? relativeLedgerPath : null);
+  const combinedDiffText = diffText + "\n" + changedFiles.join("\n");
 
   let testsPassed = false;
   let testExitCode = null;
@@ -270,6 +325,8 @@ async function main() {
     testsPassed,
     changedFiles,
     claimedFile: file,
+    gateBefore: gateBefore.status,
+    gateAfter: gateAfter.status,
     gateStatus: gateAfter.status,
   });
 
@@ -283,7 +340,7 @@ async function main() {
     testsPassed,
     testExitCode,
     changedFiles,
-    diffHash: diffHash(diffText),
+    diffHash: diffHash(combinedDiffText),
     ledgerExcluded: true,
     ledgerRestored,
     gateBefore: gateBefore.status,
