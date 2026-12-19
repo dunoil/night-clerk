@@ -103,6 +103,11 @@ export function parseChangedFiles(porcelainText, excludePath) {
   if (!porcelainText) return [];
   const lines = porcelainText.split("\n");
   const paths = new Set();
+  const excludeList = Array.isArray(excludePath)
+    ? excludePath
+    : excludePath
+      ? [excludePath]
+      : [];
   for (const line of lines) {
     if (!line.trim()) continue;
     let match = line.match(/^[ A-Z?!]{2}\s+(.*)$/) || line.match(/^[A-Z?!]\s+(.*)$/);
@@ -115,7 +120,10 @@ export function parseChangedFiles(porcelainText, excludePath) {
     if (rest.startsWith('"') && rest.endsWith('"') && rest.length >= 2) {
       rest = rest.slice(1, -1);
     }
-    if (excludePath && rest === excludePath) {
+    if (rest === "node_modules" || rest.startsWith("node_modules/")) {
+      continue;
+    }
+    if (excludeList.includes(rest)) {
       continue;
     }
     if (rest) {

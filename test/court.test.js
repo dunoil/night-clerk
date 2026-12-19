@@ -188,3 +188,15 @@ test("parseChangedFiles accepts trimmed lines, renames, and quoted paths", () =>
     "src/quoted file.js",
   ]);
 });
+
+test("parseChangedFiles ignores node_modules and supports array exclude list", () => {
+  const porcelain = [
+    "?? node_modules",
+    "?? node_modules/pkg/index.js",
+    "M src/app.js",
+    "?? src/other.js",
+  ].join("\n");
+
+  const files = parseChangedFiles(porcelain, ["src/other.js"]);
+  assert.deepEqual(files, ["src/app.js"]);
+});
