@@ -63,7 +63,9 @@ async function main() {
         changedFiles: [],
         diffHash: diffHash(""),
         gateBefore: "UNKNOWN",
+        gateBeforeReason: null,
         gateAfter: "UNKNOWN",
+        gateAfterReason: null,
         tirionExitCode: null,
         tirionError: null,
         headBefore: null,
@@ -106,6 +108,7 @@ async function main() {
     resumed: resumedCount,
     resumedCount: resumedCount,
     gateBefore: gateBefore.status,
+    gateBeforeReason: gateBefore.reason ?? null,
   });
 
   const quarantinedVerdictsInLedger = new Set(
@@ -132,7 +135,9 @@ async function main() {
       changedFiles: [],
       diffHash: diffHash(""),
       gateBefore: gateBefore.status,
+      gateBeforeReason: gateBefore.reason ?? null,
       gateAfter: gateBefore.status,
+      gateAfterReason: gateBefore.reason ?? null,
       tirionExitCode: null,
       tirionError: null,
       headBefore: null,
@@ -209,6 +214,7 @@ async function main() {
         rule: issue.rule,
         file,
         gateBefore: gateBefore.status,
+        gateBeforeReason: gateBefore.reason ?? null,
         dirtyFiles,
         reason,
       });
@@ -342,7 +348,9 @@ async function main() {
     ledgerExcluded: true,
     ledgerRestored,
     gateBefore: gateBefore.status,
+    gateBeforeReason: gateBefore.reason ?? null,
     gateAfter: gateAfter.status,
+    gateAfterReason: gateAfter.reason ?? null,
     tirionExitCode: tirion.exitCode,
     tirionError: tirion.ok ? null : (tirion.stderr || tirion.error || "").trim().split("\n").slice(-2).join(" ").slice(0, 300),
     headBefore,

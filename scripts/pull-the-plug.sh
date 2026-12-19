@@ -43,10 +43,10 @@ if [[ -n "${NIGHT_CLERK_NODE_MODULES:-}" && -d "${NIGHT_CLERK_NODE_MODULES}" ]];
   echo "[PULL-PLUG] $(date +%T) Linking NIGHT_CLERK_NODE_MODULES (offline rehearsal shortcut)..."
   ln -s "${NIGHT_CLERK_NODE_MODULES}" "${CLONE_DIR}/node_modules"
 else
-  echo "[PULL-PLUG] $(date +%T) Installing dependencies with npm ci (falling back to npm install if needed)..."
-  if ! (cd "${CLONE_DIR}" && npm ci --no-audit --no-fund); then
-    echo "[PULL-PLUG] $(date +%T) npm ci failed, falling back to npm install..."
-    (cd "${CLONE_DIR}" && npm install --no-audit --no-fund)
+  echo "[PULL-PLUG] $(date +%T) Installing dependencies with npm ci --ignore-scripts (falling back to npm install --ignore-scripts if needed)..."
+  if ! (cd "${CLONE_DIR}" && npm ci --no-audit --no-fund --ignore-scripts); then
+    echo "[PULL-PLUG] $(date +%T) npm ci failed, falling back to npm install --ignore-scripts..."
+    (cd "${CLONE_DIR}" && npm install --no-audit --no-fund --ignore-scripts)
   fi
 fi
 

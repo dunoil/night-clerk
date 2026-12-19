@@ -108,11 +108,42 @@ export function parseChangedFiles(porcelainText, excludePath) {
     : excludePath
       ? [excludePath]
       : [];
-  for (const line of lines) {
+  const VALID_STATUS = new Set([" ", "A", "C", "D", "M", "R", "T", "U", "?", "!"]);
+
+  for (const rawLine of lines) {
+    const line = rawLine;
     if (!line.trim()) continue;
-    let match = line.match(/^[ A-Z?!]{2}\s+(.*)$/) || line.match(/^[A-Z?!]\s+(.*)$/);
-    if (!match) continue;
-    let rest = match[1].trim();
+
+    let rest = null;
+
+    if (
+      line.length >= 3 &&
+      VALID_STATUS.has(line[0]) &&
+      VALID_STATUS.has(line[1]) &&
+      (line[2] === " " || line[2] === "\t")
+    ) {
+      let idx = 2;
+      while (idx < line.length && (line[idx] === " " || line[idx] === "\t")) {
+        idx++;
+      }
+      rest = line.slice(idx).trim();
+    } else {
+      if (
+        line.length >= 2 &&
+        line[0] !== " " &&
+        VALID_STATUS.has(line[0]) &&
+        (line[1] === " " || line[1] === "\t")
+      ) {
+        let idx = 1;
+        while (idx < line.length && (line[idx] === " " || line[idx] === "\t")) {
+          idx++;
+        }
+        rest = line.slice(idx).trim();
+      }
+    }
+
+    if (!rest) continue;
+
     if (rest.includes(" -> ")) {
       const parts = rest.split(" -> ");
       rest = parts[parts.length - 1].trim();
