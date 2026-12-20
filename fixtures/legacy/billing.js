@@ -179,5 +179,5 @@ export function parseQuantity(text) {
  */
 export function parseDiscount(text) {
   const cleaned = text.trim();
-  return global.parseFloat(cleaned);
+  return global.Number.parseFloat(cleaned);
 }
