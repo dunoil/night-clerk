@@ -151,7 +151,14 @@ export function parseChangedFiles(porcelainText, excludePath) {
     if (rest.startsWith('"') && rest.endsWith('"') && rest.length >= 2) {
       rest = rest.slice(1, -1);
     }
-    if (rest === "node_modules" || rest.startsWith("node_modules/")) {
+    if (
+      rest === "node_modules" ||
+      rest.startsWith("node_modules/") ||
+      rest.startsWith("runs/night-") ||
+      rest === "runs/night-checkpoint.json" ||
+      rest === "runs/.night-run.lock" ||
+      rest.startsWith("runs/morning-report-")
+    ) {
       continue;
     }
     if (excludeList.includes(rest)) {

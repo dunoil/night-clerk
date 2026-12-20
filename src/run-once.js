@@ -367,7 +367,7 @@ async function main() {
     },
   });
 
-  console.log(JSON.stringify({ runId, issue: issue.key, file, verdict, reasons, testsPassed, changedFiles, gateBefore: gateBefore.status, gateAfter: gateAfter.status }, null, 2));
+  console.log(JSON.stringify({ runId, issue: issue.key, file, verdict, reasons, testsPassed, changedFiles, gateBefore: gateBefore.status, gateAfter: gateAfter.status, tirionError: evidence.tirionError }, null, 2));
 }
 
 await main();

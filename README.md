@@ -37,6 +37,16 @@ npm run pull-the-plug
 
 All scenarios passing means crash safety and ledger verification succeeded. The script uses fake fix binaries standing in for Tirion so judges without Tirion or model keys can verify Omega claims, ledger continuity, resume behavior, and verdicts. The real overnight run uses real Tirion headless with a model key.
 
+## Night run
+
+One command starts the whole unattended night:
+
+```sh
+npm run night -- --project <key> --tirion-bin <absolute path>
+```
+
+It defaults to 6 hours, 8 issues max, 45 minute pacing (at least 30 minutes), and a 300 request cap with per session reservation before each Tirion session. Checkpoint resume handles crashes or VM restarts with finished slots never redone and an operator watchdog that only relaunches the runner if it died. Degraded scan-only mode activates when quota or push fails (nothing claimed, nothing merged, honest report). Timestamped logs and morning reports are stored in runs/. Answering an agent question counts as touching it so the runner never asks. Rehearsal mode is labelled REHEARSAL and does not count as the real run.
+
 ## Run it
 
 Requires Node.js 22.18 or later, git, and Tirion configured with a model provider.
