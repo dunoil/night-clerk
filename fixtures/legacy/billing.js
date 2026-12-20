@@ -13,7 +13,7 @@ import path from "node:path";
  */
 export function parseAmount(text) {
   const cleaned = text.trim();
-  return global.parseInt(cleaned, 10);
+  return global.Number.parseInt(cleaned, 10);
 }
 
 /**
