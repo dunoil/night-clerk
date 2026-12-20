@@ -102,3 +102,82 @@ export function formatReceipt(customer, lines) {
   const total = invoiceTotal(lines);
   return "Customer: " + name + ", Total: " + total;
 }
+
+/**
+ * Get shipping tier by weight.
+ * @param {number} weightKg
+ * @returns {string}
+ */
+export function shippingTier(weightKg) {
+  const tier = weightKg > 20 ? "heavy" : weightKg > 5 ? "medium" : weightKg > 1 ? "light" : "letter";
+  return tier;
+}
+
+/**
+ * Get legacy code prefix using substr.
+ * @param {string} code
+ * @returns {string}
+ */
+export function legacyCode(code) {
+  return code.substr(0, 4);
+}
+
+/**
+ * Get region label with logical OR fallback.
+ * @param {string} region
+ * @returns {string}
+ */
+export function regionLabel(region) {
+  const label = region || "domestic";
+  return label;
+}
+
+/**
+ * Get currency symbol or fallback label.
+ * @param {string} code
+ * @returns {string}
+ */
+export function currencySymbol(code) {
+  if (code === "IDR") {
+    return "Rp";
+  }
+  if (code === "USD") {
+    return "$";
+  }
+  if (code === "EUR") {
+    return "IDR only";
+  }
+  if (code === "GBP") {
+    return "pay in IDR";
+  }
+  return "IDR default";
+}
+
+/**
+ * Get host platform name using global object.
+ * @returns {string}
+ */
+export function hostName() {
+  const host = global;
+  return host.process.platform;
+}
+
+/**
+ * Parse quantity string.
+ * @param {string} text
+ * @returns {number}
+ */
+export function parseQuantity(text) {
+  const cleaned = text.trim();
+  return global.parseInt(cleaned, 10);
+}
+
+/**
+ * Parse discount string.
+ * @param {string} text
+ * @returns {number}
+ */
+export function parseDiscount(text) {
+  const cleaned = text.trim();
+  return global.parseFloat(cleaned);
+}
