@@ -169,7 +169,7 @@ export function hostName() {
  */
 export function parseQuantity(text) {
   const cleaned = text.trim();
-  return global.parseInt(cleaned, 10);
+  return global.Number.parseInt(cleaned, 10);
 }
 
 /**
