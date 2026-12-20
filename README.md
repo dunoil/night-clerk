@@ -23,7 +23,7 @@ The two Omega officers are deterministic by design. The facts come from SonarQub
 
 ## The disclosed fixture
 
-`fixtures/legacy/` is a small sample legacy module that ships with the repo on purpose, with tests, so the court has real SonarQube issues to hear on its first night and judges can rerun the loop on a fresh clone. It is a fixture, not production debt, and the ledger says so wherever it appears.
+`fixtures/legacy/` (pricing.js and billing.js) is a small sample legacy module that ships with the repo on purpose, with tests, so the court has real SonarQube issues to hear on its first night and judges can rerun the loop on a fresh clone. It is a fixture, not production debt, and the ledger says so wherever it appears.
 
 ## Pull the plug test
 
