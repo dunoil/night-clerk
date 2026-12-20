@@ -23,7 +23,7 @@ export function parseAmount(text) {
  */
 export function parseRate(text) {
   const cleaned = text.trim();
-  return global.parseFloat(cleaned);
+  return global.Number.parseFloat(cleaned);
 }
 
 /**
