@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { readLedger } from "../src/ledger.js";
+import { resolveLedgerPath } from "../src/ledger.js";
 
 const exec = promisify(execFile);
 
@@ -60,7 +60,17 @@ exit 0
       env: { ...process.env, TIRION_BIN: fakeBinPath, SONAR_PROJECT_KEY: "test-repo" }
     });
 
-    const records = await readLedger(ledgerPath);
+    const ledgerRaw = await fs.promises.readFile(ledgerPath, "utf8");
+    const records = ledgerRaw
+      .split("\n")
+      .filter((line) => line.trim() !== "")
+      .map((line) => JSON.parse(line));
+
+    const verdictRecord = records.find((r) => r.type === "verdict" && r.issueKey === "ISSUE-SELF-1");
+    assert.ok(verdictRecord, "verdict record exists for ISSUE-SELF-1");
+    assert.notEqual(verdictRecord.verdict, "QUARANTINE", "verdict is not QUARANTINE");
+    assert.ok(verdictRecord.reasons ? !verdictRecord.reasons.includes("Tirion produced no change") : true, "verdict does not have no change reason");
+    assert.ok(verdictRecord.selfCommit, "verdict records the self commit");
   } finally {
     await fs.promises.rm(tmpDir, { recursive: true, force: true });
   }
