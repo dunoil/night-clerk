@@ -47,6 +47,11 @@ exit 0
 
     const ledgerruns = path.join(tmpDir, "runs");
     await fs.promises.mkdir(ledgerruns, { recursive: true });
+    await fs.promises.writeFile(path.join(ledgerruns, ".gitkeep"), "");
+
+    await exec("git", ["add", "fake-tirion.sh", "issues.json", "runs/.gitkeep"], { cwd: tmpDir });
+    await exec("git", ["commit", "-m", "setup files"], { cwd: tmpDir });
+
     const ledgerPath = path.join(ledgerruns, "proof-ledger.jsonl");
 
     await exec(process.execPath, [
