@@ -15,7 +15,7 @@ test("regression: self commit by fix agent is detected, recorded, and not quaran
     await exec("git", ["init"], { cwd: tmpDir });
     await exec("git", ["config", "user.name", "Test User"], { cwd: tmpDir });
     await exec("git", ["config", "user.email", "test@example.com"], { cwd: tmpDir });
-    await fs.promises.writeFile(path.join(tmpDir, "package.json"), JSON.stringify({ name: "test-repo", version: "1.0.0" }));
+    await fs.promises.writeFile(path.join(tmpDir, "package.json"), JSON.stringify({ name: "test-repo", version: "1.0.0", type: "module", scripts: { test: "node --test" } }));
     await fs.promises.mkdir(path.join(tmpDir, "src"), { recursive: true });
     await fs.promises.writeFile(path.join(tmpDir, "src", "billing.js"), "export function legacyCode() { return 42; }\n");
     await fs.promises.mkdir(path.join(tmpDir, "test"), { recursive: true });
@@ -73,7 +73,8 @@ exit 0
 
     const verdictRecord = records.find((r) => r.type === "verdict" && r.issueKey === "ISSUE-SELF-1");
     assert.ok(verdictRecord, "verdict record exists for ISSUE-SELF-1");
-    assert.notEqual(verdictRecord.verdict, "QUARANTINE", "verdict is not QUARANTINE");
+    const reasonsStr = verdictRecord.reasons ? verdictRecord.reasons.join(", ") : "";
+    assert.notEqual(verdictRecord.verdict, "QUARANTINE", `verdict is not QUARANTINE, reasons: ${reasonsStr}`);
     assert.ok(verdictRecord.reasons ? !verdictRecord.reasons.includes("Tirion produced no change") : true, "verdict does not have no change reason");
     assert.ok(verdictRecord.selfCommit, "verdict records the self commit");
   } finally {
