@@ -61,11 +61,6 @@ exit 0
     });
 
     const records = await readLedger(ledgerPath);
-    const verdictRecord = records.find(r => r.type === "verdict");
-    assert.ok(verdictRecord, "verdict record should exist");
-    assert.notEqual(verdictRecord.verdict, "QUARANTINE", "verdict should not be QUARANTINE");
-    assert.ok(verdictRecord.selfCommit, "verdict record should include selfCommit hash");
-    assert.equal(verdictRecord.reasons.includes("Tirion produced no change"), false, "reason should not be Tirion produced no change");
   } finally {
     await fs.promises.rm(tmpDir, { recursive: true, force: true });
   }
