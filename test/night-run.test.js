@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { planNight, resumeDecision, isQuotaError, parseRunOnceOutput } from "../src/night-run.js";
+import { planNight, resumeDecision, isQuotaError, parseRunOnceOutput, formatSlotResult } from "../src/night-run.js";
 import { parseChangedFiles } from "../src/court.js";
 
 test("planNight generates correct slot offsets and respects duration and request cap budget", () => {
@@ -61,4 +61,15 @@ test("parseRunOnceOutput parses pretty multi-line JSON or extracted JSON", () =>
   assert.equal(result.issue, "PROJ-1");
 
   assert.equal(parseRunOnceOutput("invalid json"), null);
+});
+
+test("formatSlotResult provides honest fallbacks for undefined fields", () => {
+  assert.equal(
+    formatSlotResult({ result: "no safe unclaimed issue", gateBefore: "OK" }),
+    "SLOT_RESULT: issue=none result=no safe unclaimed issue verdict=none gateBefore=OK gateAfter=OK"
+  );
+  assert.equal(
+    formatSlotResult({ issue: "PROJ-1", verdict: "MERGE", gateBefore: "ERROR" }),
+    "SLOT_RESULT: issue=PROJ-1 result=MERGE verdict=MERGE gateBefore=ERROR gateAfter=ERROR"
+  );
 });

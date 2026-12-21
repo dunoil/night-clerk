@@ -34,6 +34,15 @@ export function parseRunOnceOutput(stdout) {
   }
 }
 
+export function formatSlotResult({ issue, result, verdict, gateBefore, gateAfter } = {}) {
+  const resolvedIssue = issue ?? "none";
+  const resolvedResult = result ?? verdict ?? "none";
+  const resolvedVerdict = verdict ?? "none";
+  const resolvedGateBefore = gateBefore ?? "none";
+  const resolvedGateAfter = gateAfter ?? resolvedGateBefore;
+  return `SLOT_RESULT: issue=${resolvedIssue} result=${resolvedResult} verdict=${resolvedVerdict} gateBefore=${resolvedGateBefore} gateAfter=${resolvedGateAfter}`;
+}
+
 export function planNight({ durationMs, intervalMs, maxIssues, requestCap, perSessionRequests }) {
   let maxSessions = maxIssues;
   let reduced = false;
@@ -399,7 +408,15 @@ export async function main() {
         continue;
       }
 
-      await appendLog(`SLOT_RESULT: issue=${runResult.issue} result=${runResult.result} verdict=${runResult.verdict} gateBefore=${runResult.gateBefore} gateAfter=${runResult.gateAfter}`);
+      const noIssueClaimed = runResult.result === "no safe unclaimed issue" || !runResult.issue;
+      if (noIssueClaimed) {
+        requestsReserved = Math.max(0, requestsReserved - perSessionRequests);
+        sessionsAttempted = Math.max(0, sessionsAttempted - 1);
+        await appendLog(`RESERVATION_RELEASED: slot ${i}`);
+        await saveCheckpoint(degraded ? "degraded" : "running");
+      }
+
+      await appendLog(formatSlotResult(runResult));
 
       if (runResult.tirionError && isQuotaError(runResult.tirionError)) {
         degraded = true;
