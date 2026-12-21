@@ -82,3 +82,33 @@ test("legacy reason string and tests object shapes do not crash", () => {
   assert.match(report, /single reason string/);
   assert.match(report, /Tests passed/);
 });
+
+test("gate_confirmation reconciling MERGE_CANDIDATE to confirmed MERGE", () => {
+  const records = [
+    { type: "claim", issueKey: "issue-7" },
+    { type: "verdict", issueKey: "issue-7", verdict: "MERGE_CANDIDATE", rule: "javascript:S3358", file: "src/g.js", reason: "candidate", gateAfter: "PENDING_ANALYSIS" },
+    { type: "gate_confirmation", issueKey: "issue-7", gateStatus: "OK" },
+  ];
+  const chain = { ok: true, count: 3, head: "1234567890abcdef" };
+  const report = buildMorningReport(records, chain);
+
+  assert.match(report, /Merged: 1/);
+  assert.match(report, /Merge candidates awaiting gate confirmation: 0/);
+  assert.match(report, /- MERGE issue-7/);
+});
+
+test("verdict_correction updates verdict and retains superseded history", () => {
+  const records = [
+    { type: "claim", issueKey: "issue-8" },
+    { type: "verdict", issueKey: "issue-8", verdict: "QUARANTINE", rule: "javascript:S3358", file: "src/h.js", reason: "initial quarantine" },
+    { type: "verdict_correction", issueKey: "issue-8", verdict: "MERGE", reason: "manual review corrected" },
+  ];
+  const chain = { ok: true, count: 3, head: "1234567890abcdef" };
+  const report = buildMorningReport(records, chain);
+
+  assert.match(report, /Merged: 1/);
+  assert.match(report, /Quarantined: 0/);
+  assert.match(report, /superseded: 0/);
+  assert.match(report, /SUPERSEDED QUARANTINE issue-8/);
+});
+

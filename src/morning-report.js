@@ -50,6 +50,21 @@ export function buildMorningReport(records, chain) {
   const latestVerdictMap = new Map();
   const supersededVerdicts = [];
   
+  // Also collect gate_confirmations and verdict_corrections by issueKey
+  const gateConfirmationsMap = new Map();
+  for (const r of records) {
+    if (r.type === "gate_confirmation" && r.issueKey) {
+      gateConfirmationsMap.set(r.issueKey, r);
+    }
+  }
+
+  const verdictCorrectionsMap = new Map();
+  for (const r of records) {
+    if (r.type === "verdict_correction" && r.issueKey) {
+      verdictCorrectionsMap.set(r.issueKey, r);
+    }
+  }
+
   for (const v of verdicts) {
     const key = v.issueKey;
     if (!key) {
@@ -63,7 +78,39 @@ export function buildMorningReport(records, chain) {
     latestVerdictMap.set(key, v);
   }
 
-  const latestVerdicts = [...latestVerdictMap.values()];
+  const latestVerdicts = [];
+  for (const [key, v] of latestVerdictMap.entries()) {
+    let effectiveVerdict = v;
+    const correction = verdictCorrectionsMap.get(key);
+    if (correction) {
+      // verdict_correction state: original verdict goes to supersededVerdicts,
+      // while effectiveVerdict uses corrected outcome/details.
+      supersededVerdicts.push(v);
+      effectiveVerdict = {
+        ...v,
+        verdict: correction.verdict ?? correction.correctedOutcome ?? v.verdict,
+        reason: correction.reason ?? correction.correctedReason ?? v.reason,
+        reasons: correction.reasons ?? correction.correctedReasons ?? v.reasons,
+        testsPassed: correction.testsPassed ?? v.testsPassed,
+        tests: correction.tests ?? v.tests,
+        gateAfter: correction.gateAfter ?? v.gateAfter,
+        correctionNote: correction.note ?? correction.reason ?? "corrected verdict",
+      };
+    }
+    
+    // Check gate_confirmation for MERGE_CANDIDATE with gate OK
+    const gc = gateConfirmationsMap.get(key);
+    if (effectiveVerdict.verdict === "MERGE_CANDIDATE" && gc && gc.gateStatus === "OK") {
+      effectiveVerdict = {
+        ...effectiveVerdict,
+        verdict: "MERGE",
+        gateAfter: "OK",
+        gateConfirmationRecord: gc,
+      };
+    }
+    latestVerdicts.push(effectiveVerdict);
+  }
+
   const latestMerges = latestVerdicts.filter((v) => v.verdict === "MERGE");
   const latestCandidates = latestVerdicts.filter((v) => v.verdict === "MERGE_CANDIDATE");
   const latestQuarantines = latestVerdicts.filter((v) => v.verdict === "QUARANTINE");
