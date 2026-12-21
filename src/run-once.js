@@ -288,6 +288,15 @@ async function main() {
     ledgerBytes = await readFile(ledgerPath);
   } catch {}
   const tirion = await runTirionFix({ issue, file, cwd, tirionBin });
+  const headAfter = await git(["rev-parse", "HEAD"], cwd).catch(() => null);
+  const selfCommit = headBefore && headAfter && headBefore !== headAfter ? headAfter : null;
+
+  let committedFiles = [];
+  if (selfCommit) {
+    const committedOutput = await git(["diff-tree", "--no-commit-id", "--name-only", "-r", headBefore, headAfter], cwd).catch(() => "");
+    committedFiles = committedOutput.split("\n").map(l => l.trim()).filter(Boolean);
+  }
+
   let ledgerRestored = false;
   let currentLedgerBytes = null;
   try {
@@ -312,7 +321,8 @@ async function main() {
     .then((res) => res.stdout)
     .catch(() => "");
   const changedFiles = parseChangedFiles(postPorcelain, excludeLedger ? relativeLedgerPath : null);
-  const combinedDiffText = diffText + "\n" + changedFiles.join("\n");
+  const mergedChangedFiles = [...new Set([...committedFiles, ...changedFiles])];
+  const combinedDiffText = diffText + "\n" + mergedChangedFiles.join("\n");
 
   let testsPassed = false;
   let testExitCode = null;
@@ -327,12 +337,21 @@ async function main() {
   const gateAfter = await fetchGateStatus(projectKey);
   const { verdict, reasons } = decideVerdict({
     testsPassed,
-    changedFiles,
+    changedFiles: mergedChangedFiles,
     claimedFile: file,
     gateBefore: gateBefore.status,
     gateAfter: gateAfter.status,
     gateStatus: gateAfter.status,
+    selfCommit,
   });
+
+  const finalReasons = [...reasons];
+  if (selfCommit && finalReasons.some(r => r.includes("Tirion produced no change"))) {
+    // Should not happen since we handle selfCommit in decideVerdict, but keep safe
+  }
+  if (selfCommit && verdict === "QUARANTINE" && finalReasons.length === 1 && finalReasons[0] === "Tirion produced no change") {
+    // safety override if ever needed
+  }
 
   const evidence = {
     runId,
@@ -340,10 +359,10 @@ async function main() {
     rule: issue.rule,
     file,
     verdict,
-    reasons,
+    reasons: finalReasons,
     testsPassed,
     testExitCode,
-    changedFiles,
+    changedFiles: mergedChangedFiles,
     diffHash: diffHash(combinedDiffText),
     ledgerExcluded: true,
     ledgerRestored,
@@ -354,6 +373,7 @@ async function main() {
     tirionExitCode: tirion.exitCode,
     tirionError: tirion.ok ? null : (tirion.stderr || tirion.error || "").trim().split("\n").slice(-2).join(" ").slice(0, 300),
     headBefore,
+    ...(selfCommit ? { selfCommit } : {}),
   };
   await runBailiff({
     evidence,

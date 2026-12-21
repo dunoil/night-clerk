@@ -175,7 +175,7 @@ export function parseChangedFiles(porcelainText, excludePath) {
 // A fix merges only when tests pass, the diff stays inside the claimed file,
 // and the SonarQube quality gate is not failing. An unknown gate can only
 // produce a merge candidate, never a merge.
-export function decideVerdict({ testsPassed, changedFiles, claimedFile, gateBefore, gateAfter, gateStatus }) {
+export function decideVerdict({ testsPassed, changedFiles, claimedFile, gateBefore, gateAfter, gateStatus, selfCommit }) {
   const resolvedGateAfter = gateAfter ?? gateStatus ?? "UNKNOWN";
   const resolvedGateBefore = gateBefore ?? resolvedGateAfter;
 
@@ -183,7 +183,7 @@ export function decideVerdict({ testsPassed, changedFiles, claimedFile, gateBefo
   if (!testsPassed) reasons.push("tests failed");
   const outside = changedFiles.filter((file) => file !== claimedFile);
   if (outside.length > 0) reasons.push(`diff touched files outside the claim: ${outside.join(", ")}`);
-  if (changedFiles.length === 0) reasons.push("Tirion produced no change");
+  if (changedFiles.length === 0 && !selfCommit) reasons.push("Tirion produced no change");
 
   if (resolvedGateBefore === "ERROR") {
     reasons.push("SonarQube quality gate was already failing before the fix");

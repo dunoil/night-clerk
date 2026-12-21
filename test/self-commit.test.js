@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { readLedger } from "../src/ledger.js";
+
+const exec = promisify(execFile);
+
+test("regression: self commit by fix agent is detected, recorded, and not quarantined as no change", async () => {
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "night-clerk-selfcommit-"));
+  try {
+    await exec("git", ["init"], { cwd: tmpDir });
+    await exec("git", ["config", "user.name", "Test User"], { cwd: tmpDir });
+    await exec("git", ["config", "user.email", "test@example.com"], { cwd: tmpDir });
+    await fs.promises.writeFile(path.join(tmpDir, "package.json"), JSON.stringify({ name: "test-repo", version: "1.0.0" }));
+    await fs.promises.mkdir(path.join(tmpDir, "src"), { recursive: true });
+    await fs.promises.writeFile(path.join(tmpDir, "src", "billing.js"), "export function legacyCode() { return 42; }\n");
+    await fs.promises.mkdir(path.join(tmpDir, "test"), { recursive: true });
+    await fs.promises.writeFile(path.join(tmpDir, "test", "billing.test.js"), "import test from 'node:test'; import assert from 'node:assert'; test('ok', () => assert.equal(1, 1));\n");
+    await exec("git", ["add", "."], { cwd: tmpDir });
+    await exec("git", ["commit", "-m", "initial"], { cwd: tmpDir });
+
+    const fakeBinPath = path.join(tmpDir, "fake-tirion.sh");
+    const script = `#!/usr/bin/env bash
+cd "${tmpDir}"
+echo "// fix" >> src/billing.js
+git add src/billing.js
+git commit -m "self fix commit"
+exit 0
+`;
+    await fs.promises.writeFile(fakeBinPath, script, { mode: 0o755 });
+
+    const runOnceScript = path.resolve("src/run-once.js");
+    const issuesJsonPath = path.join(tmpDir, "issues.json");
+    const issues = [{
+      key: "ISSUE-SELF-1",
+      rule: "javascript:S7773",
+      message: "Fix billing",
+      component: "test-repo:src/billing.js",
+      file: "src/billing.js",
+      line: 1
+    }];
+    await fs.promises.writeFile(issuesJsonPath, JSON.stringify(issues));
+
+    const ledgerruns = path.join(tmpDir, "runs");
+    await fs.promises.mkdir(ledgerruns, { recursive: true });
+    const ledgerPath = path.join(ledgerruns, "proof-ledger.jsonl");
+
+    await exec(process.execPath, [
+      runOnceScript,
+      "--cwd", tmpDir,
+      "--issue-file", issuesJsonPath,
+      "--ledger", ledgerPath,
+      "--tirion-bin", fakeBinPath
+    ], {
+      cwd: tmpDir,
+      env: { ...process.env, TIRION_BIN: fakeBinPath, SONAR_PROJECT_KEY: "test-repo" }
+    });
+
+    const records = await readLedger(ledgerPath);
+    const verdictRecord = records.find(r => r.type === "verdict");
+    assert.ok(verdictRecord, "verdict record should exist");
+    assert.notEqual(verdictRecord.verdict, "QUARANTINE", "verdict should not be QUARANTINE");
+    assert.ok(verdictRecord.selfCommit, "verdict record should include selfCommit hash");
+    assert.equal(verdictRecord.reasons.includes("Tirion produced no change"), false, "reason should not be Tirion produced no change");
+  } finally {
+    await fs.promises.rm(tmpDir, { recursive: true, force: true });
+  }
+});
