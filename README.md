@@ -85,6 +85,20 @@ The night queue is capped at 8 issues, paced at least 30 minutes apart, with a 3
 - Omega (`@future-agi/omega-core`, pinned in `package.json`) runs the Clerk and the Bailiff.
 - SonarQube Cloud supplies the issues and the quality gate. The gate is never changed or weakened by this project.
 
+## Evidence
+
+- SonarQube Cloud project: https://sonarcloud.io/summary/overall?id=dunoil_night-clerk&branch=main
+- 6 hour run log: [runs/night-2026-12-20.log](runs/night-2026-12-20.log)
+- Checkpoint: [runs/night-checkpoint.json](runs/night-checkpoint.json)
+- Morning report: [runs/morning-report-2026-12-20.md](runs/morning-report-2026-12-20.md)
+- Proof ledger: [runs/proof-ledger.jsonl](runs/proof-ledger.jsonl)
+
+Run details: real unattended run 20 Dec 2026 19:55 to 21 Dec 2026 01:55 WITA (11:55 to 17:55 UTC), 8 slots, degraded false, three watchdog resumes with heartbeat gaps 611, 120, 80 seconds, finished slots never redone, morning report 16 merged, 1 candidate awaiting confirmation, 1 quarantined for human review.
+
+## AI assistance disclosure
+
+Tirion headless was the only code writer for entry code; planning, orchestration, demo production, and submission preparation were AI assisted.
+
 ## Licence
 
 MIT. See `LICENSE`.
