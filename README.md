@@ -97,7 +97,7 @@ Run details: real unattended run 20 Dec 2026 19:55 to 21 Dec 2026 01:55 WITA (11
 
 ## AI assistance disclosure
 
-Tirion headless was the only code writer for entry code; planning, orchestration, demo production, and submission preparation were AI assisted.
+Tirion headless, running on Gemini Flash-Lite, was the only code writer for entry code. Other AI tools used besides Tirion: Muse (Glint) for planning, orchestration, demo production, and submission preparation. No other AI coding tool wrote entry code.
 
 ## Licence
 
